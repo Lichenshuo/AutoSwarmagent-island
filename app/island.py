@@ -20,6 +20,7 @@ if sys.platform != "win32":
 
 import ctypes
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -338,6 +339,9 @@ def main():
         supervise()
         return
     # The supervisor is the single-instance guard; the child just runs.
+    # Keep the page's browser engine small: cap its JS heap, drop its disk cache, no background network work.
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                          "--js-flags=--max-old-space-size=48 --disk-cache-size=1048576 --disable-background-networking")
     server.start_server()
     api = Api()
     screen = webview.screens[0]

@@ -2892,7 +2892,13 @@ def start_server(port=PORT):
     DATA.mkdir(parents=True, exist_ok=True)
     _claude_load_cache()
     threading.Thread(target=claude_scan, daemon=True).start()
-    threading.Thread(target=lambda: (snapshot(), _trim_memory()), daemon=True).start()       # warm every cache so the first page load is not the slow one
+    threading.Thread(target=lambda: (snapshot(False, True), _trim_memory()), daemon=True).start()       # warm what the island needs; the dashboard's extra parts load when it is opened
+
+    def _housekeeping():           # give freed memory back every 5 minutes, so the process does not only ever look bigger
+        while True:
+            time.sleep(300)
+            _trim_memory()
+    threading.Thread(target=_housekeeping, daemon=True).start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 

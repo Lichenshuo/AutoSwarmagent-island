@@ -453,6 +453,8 @@ function detectFinished(d) {
     if ((before === 'running' || before === 'waiting') && c.state !== 'running' && c.state !== 'waiting' && !c.probe) toast(c);
     S.prev.set(c.call_id, c.state);
   }
+  const ids = new Set(d.calls.map(c => c.call_id));        // forget calls that left the list, or this map only ever grows
+  for (const id of S.prev.keys()) if (!ids.has(id)) S.prev.delete(id);
 }
 
 /* Size: compact width follows its content; open size is fixed width, height fits content. */
@@ -493,6 +495,7 @@ function trackHit() {
 window.islandSetOpen = open => {
   if (open === S.open) return;
   S.open = open;
+  if (open && S.data) full(S.data);
   island.classList.toggle('open', open);
   island.classList.toggle('closing', !open);
   layout();
@@ -501,15 +504,19 @@ window.islandSetOpen = open => {
 function render() {
   if (!S.data) return;
   compact(S.data);
-  full(S.data);
+  if (S.open) full(S.data);          // the expanded panel is only built while it is visible (it is rebuilt on opening)
   layout();
 }
 
 async function load() {
   try {
     const r = await fetch('/api/data?lite=1', { cache: 'no-store' });
-    const d = await r.json();
+    const raw = await r.text();
+    // Same answer as last time: nothing to redraw (only the countdown texts age, so still redraw once a minute).
+    if (raw === S.raw && S.data && performance.now() - S.drawnAt < 60000) return;
+    const d = JSON.parse(raw);
     if (d.error) throw new Error(d.error);
+    S.raw = raw; S.drawnAt = performance.now();
     const first = !S.data;
     S.data = d;
     S.dismissed = new Set(d.dismissed || []);    // the server's list is the truth (shared with the dashboard)
@@ -557,7 +564,11 @@ window.addEventListener('pywebviewready', async () => {
 });
 setInterval(() => { if (S.open && S.data) full(S.data); }, 1000);
 load();
-setInterval(load, 5000);          // 5 秒一次：够实时，后台读盘也少
+setInterval(load, 5000);
+// Long-running pages slowly collect garbage in the browser engine: while collapsed and idle, start over every 3 hours.
+setTimeout(function again() {
+  if (!S.open && !island.classList.contains('toasting')) location.reload(); else setTimeout(again, 10 * 60 * 1000);
+}, 3 * 3600 * 1000);          // 5 秒一次：够实时，后台读盘也少
 </script>
 </body>
 </html>
